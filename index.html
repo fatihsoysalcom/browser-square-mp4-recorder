@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Square MP4 Recorder Example</title>
+    <style>
+        body { font-family: sans-serif; text-align: center; margin-top: 30px; }
+        /* Trap 1: Canvas must have equal width and height for square output */
+        #canvas { width: 300px; height: 300px; background: #222; display: block; margin: 20px auto; }
+        button { padding: 10px 20px; font-size: 16px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <h1>Square MP4 Canvas Recorder</h1>
+    <p>Demonstrating client-side square canvas rendering and MediaRecorder handling.</p>
+    
+    <canvas id="canvas" width="400" height="400"></canvas>
+    <div>
+        <button id="btnStart">Start Recording</button>
+        <button id="btnStop" disabled>Stop & Download</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const btnStart = document.getElementById('btnStart');
+        const btnStop = document.getElementById('btnStop');
+
+        let mediaRecorder;
+        let recordedChunks = [];
+        let animationId;
+
+        // Draw a simple animation on the square canvas
+        let angle = 0;
+        function draw() {
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+            ctx.rotate(angle);
+            ctx.fillStyle = '#e74c3c';
+            ctx.fillRect(-50, -50, 100, 100);
+            ctx.restore();
+
+            angle += 0.05;
+            animationId = requestAnimationFrame(draw);
+        }
+
+        btnStart.onclick = () => {
+            recordedChunks = [];
+            // Trap 2: Canvas dimensions must be even numbers for many codecs (e.g., 400x400 is fine)
+            const stream = canvas.captureStream(30); // 30 FPS
+            
+            // Trap 3: Codec support varies by browser (Safari vs Chrome)
+            let options = { mimeType: 'video/webm; codecs=vp9' };
+            if (MediaRecorder.isTypeSupported('video/mp4; codecs="avc1.42E01E, mp4a.40.2"')) {
+                options = { mimeType: 'video/mp4; codecs="avc1.42E01E, mp4a.40.2"' };
+            } else if (MediaRecorder.isTypeSupported('video/webm; codecs=h264')) {
+                options = { mimeType: 'video/webm; codecs=h264' };
+            }
+
+            try {
+                mediaRecorder = new MediaRecorder(stream, options);
+            } catch (e) {
+                alert('MediaRecorder initialization failed with options: ' + e.message);
+                return;
+            }
+
+            mediaRecorder.ondataavailable = (event) => {
+                if (event.data.size > 0) {
+                    recordedChunks.push(event.data);
+                }
+            };
+
+            mediaRecorder.onstop = () => {
+                const blob = new Blob(recordedChunks, { type: mediaRecorder.mimeType });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.style.display = 'none';
+                a.href = url;
+                a.download = 'square-output.' + (mediaRecorder.mimeType.includes('mp4') ? 'mp4' : 'webm');
+                document.body.appendChild(a);
+                a.click();
+                setTimeout(() => {
+                    document.body.removeChild(a);
+                    window.URL.revokeObjectURL(url);
+                }, 100);
+            };
+
+            mediaRecorder.start();
+            btnStart.disabled = true;
+            btnStop.disabled = false;
+        };
+
+        btnStop.onclick = () => {
+            mediaRecorder.stop();
+            btnStart.disabled = false;
+            btnStop.disabled = true;
+        };
+
+        // Start background visual loop
+        draw();
+    </script>
+</body>
+</html>
